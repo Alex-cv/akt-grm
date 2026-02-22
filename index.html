@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Акт ГРМ</title>
+
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Акт ГРМ">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <script src="libs/xlsx.full.min.js"></script>
+    <script src="libs/jszip.min.js"></script>
+    <script src="libs/FileSaver.min.js"></script>
+    <script src="libs/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root { --blue: #2563eb; --red: #e11d48; --green: #059669; --violet: #8b5cf6; --gray: #9ca3af; }
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; margin: 0; padding-bottom: 40px; }
+        .block-nav { display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 0; background: #f1f5f9; padding: 10px; z-index: 100; border-bottom: 1px solid #ddd; }
+        .nav-buttons { display: flex; gap: 5px; }
+        .b-btn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cbd5e1; background: white; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .b-btn.active { background: var(--blue); color: white; border-color: var(--blue); }
+        .step { background: white; padding: 20px; border-radius: 15px; max-width: 600px; margin: 15px auto; display: none; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .step.active { display: block; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 5px; box-sizing: border-box; font-size: 14px; }
+        input.error, textarea.error { border: 2px solid var(--red) !important; background: #fff1f2; }
+        .chips-box { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+        .chip { padding: 6px 12px; background: #f1f5f9; border-radius: 15px; font-size: 12px; cursor: pointer; border: 1px solid #cbd5e1; }
+        .chip.active { background: var(--blue); color: white; border-color: var(--blue); }
+        .chip.locked { background: var(--blue); color: white; cursor: not-allowed; opacity: 0.9; border-color: var(--blue); }
+        .photo-section { border: 2px dashed #cbd5e1; padding: 10px; border-radius: 12px; margin: 10px 0; background: #fafafa; transition: 0.3s; }
+        .photo-section.error { border-color: var(--red) !important; background: #fff1f2 !important; }
+        .photo-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .no-photo-options { display: flex; gap: 10px; font-size: 12px; color: #64748b; }
+        .no-photo-options label { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+        .img-preview { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+        .img-preview img { width: 60px; height: 60px; object-fit: cover; border-radius: 8px; margin: 5px; cursor: pointer; }
+        .step-nav { display: flex; gap: 10px; margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; }
+        .nav-btn { flex: 1; padding: 14px; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; }
+        .prev-btn { background: #e2e8f0; color: #334155; }
+        .next-btn { background: var(--blue); color: white; }
+        .final-btn { background: var(--green); color: white; }
+        .archive-btn { background: var(--violet); color: white; width: 100%; margin-top: 15px; }
+        #a4_wrapper { background: #525659; padding: 15px; display: flex; justify-content: center; overflow-x: auto; }
+
+        /* PDF Styles */
+        .a4-page { width: 210mm; height: 296.5mm; background: white; padding: 10mm 15mm; font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.35; box-sizing: border-box; box-shadow: 0 0 10px rgba(0,0,0,0.5); display: block; position: relative; }
+        .a4-body { padding-bottom: 350px; } 
+        .a4-footer { position: absolute; bottom: 10mm; left: 15mm; right: 15mm; }
+        .s-row { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2px; }
+        .sign-box { display: flex; flex-direction: column; justify-content: flex-end; }
+        .s-line { border-bottom: 1px solid black; min-height: 14px; word-break: break-all; font-weight: bold; text-align: center; line-height: 1.1; padding-bottom: 1px; }
+        .s-line.ghost { border-bottom: 1px solid var(--gray); }
+        .f-sub { text-align: center; font-size: 8pt; color: #111; margin-top: 1px; line-height: 1; }
+        .f-sub.ghost { color: var(--gray); }
+        .line { border-bottom: 1px solid black; font-style: italic; font-weight: bold; padding: 0 3px; }
+        .f-center { text-align: center; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; font-size: 12pt; }
+        .hint-text { display: none; }
+
+        /* ФІКС ДЛЯ IPHONE ДРУКУ (ЩОБ НЕ РОЗБИВАЛО НА 2 СТОРІНКИ) */
+        @media print { 
+            @page { size: A4 portrait; margin: 0; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            html, body { width: 210mm; height: 297mm; margin: 0; padding: 0; background: white; overflow: hidden; }
+            .block-nav, .step-nav, .print-actions, #form-container { display: none !important; }
+            #preview-container { display: block !important; }
+            #a4_wrapper { padding: 0; display: block; background: none; }
+            .a4-page { width: 210mm; height: 296mm; box-shadow: none; margin: 0; padding: 10mm 15mm; box-sizing: border-box; page-break-after: avoid; page-break-inside: avoid; overflow: hidden; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="block-nav">
+        <div id="app-version" style="font-size: 13px; font-weight: bold; color: #dc2626;">
+            🛠 Версія: Офлайн 1.0 (Усе локально, iPhone Ready)
+        </div>
+        <div class="nav-buttons">
+            <button onclick="goToStep(1)" class="b-btn active" id="b1">1</button>
+            <button onclick="goToStep(2)" class="b-btn" id="b2">2</button>
+            <button onclick="goToStep(3)" class="b-btn" id="b3">3</button>
+            <button onclick="goToStep(4)" class="b-btn" id="b4">4</button>
+            <button onclick="goToStep(5)" class="b-btn" id="b5">5</button>
+            <button onclick="goToStep(6)" class="b-btn" id="b6">6</button>
+            <button onclick="showTab('preview')" class="b-btn print-b" id="b7">🖨️</button>
+        </div>
+    </div>
+
+    <div id="form-container">
+        <div id="step-1" class="step active">
+            <h3>Блок 1. Загальна інформація</h3>
+            <div class="excel-zone">
+                <label>База споживачів (Excel):</label>
+                <input type="file" accept=".xlsx, .xls" onchange="importUsers(this)">
+                <div id="db-status" style="margin-top: 8px; font-weight: bold; font-size: 14px;"></div>
+            </div>
+            <label>Оператор ГРМ</label>
+            <input type="text" id="oper_name" class="required" value="Чернівецька філія ТОВ 'Газорозподільні мережі України'">
+            <div class="row" style="display:flex; gap:10px;">
+                <div style="flex:2"><label>Місце складання</label><input type="text" id="act_city" class="required" placeholder="м. Чернівці"></div>
+                <div style="flex:1"><label>Дата</label><input type="date" id="act_date" class="required"></div>
+                <div style="flex:1"><label>Час</label><input type="time" id="act_time" class="required"></div>
+            </div>
+            <label>Номер Акта №</label>
+            <input type="text" id="act_num" class="required" placeholder="Напр: 222222">
+            <div class="step-nav"><button type="button" class="nav-btn next-btn" onclick="moveStep(1)">ДАЛІ →</button></div>
+        </div>
+
+        <div id="step-2" class="step">
+            <h3>Блок 2. Присутні особи</h3>
+            <label style="font-weight:bold; color:var(--blue);">1. Представники ГРМ</label>
+            <div id="reps_list"></div>
+            <button type="button" class="add-btn" onclick="addRep()" style="width:100%; padding:10px; margin-top:5px; margin-bottom: 20px;">+ ДОДАТИ ПРЕДСТАВНИКА</button>
+            <hr style="border: 0; border-top: 1px solid #cbd5e1; margin-bottom: 20px;">
+            <label style="font-weight:bold; color:#d97706;">2. Свідки (Незацікавлені особи)</label>
+            <div id="witness_list"></div>
+            <button type="button" class="add-btn" onclick="addWitness()" style="width:100%; padding:10px; margin-top:5px; background:#f59e0b; color:white;">+ ДОДАТИ СВІДКА</button>
+            <div class="step-nav">
+                <button type="button" class="nav-btn prev-btn" onclick="moveStep(-1)">← НАЗАД</button>
+                <button type="button" class="nav-btn next-btn" onclick="moveStep(1)">ДАЛІ →</button>
+            </div>
+        </div>
+
+        <div id="step-3" class="step">
+            <h3>Блок 3. Споживач та Об'єкт</h3>
+            <label style="font-weight:bold;">Тип споживача:</label>
+            <select id="consumer_type" class="required" onchange="toggleConsumerType()" style="margin-bottom:15px; background:#f8fafc; font-weight:bold; color:var(--blue);">
+                <option value="pop">1. Населення (за договором)</option>
+                <option value="ent">2. Підприємство (Юридична особа)</option>
+                <option value="unauth">3. Несанкціонована особа (без договору)</option>
+            </select>
+            
+            <div id="type_pop">
+                <label>ОР (Пошук)</label><input type="text" id="user_acc" oninput="searchUser(this.value)">
+                <label>ПІБ споживача</label><input type="text" id="user_fio" class="required">
+                <div style="padding:10px; background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; margin:10px 0;">
+                    <label>Представник (рідство/ПІБ)</label>
+                    <div style="display:flex; gap:5px; margin-top:5px;">
+                        <select id="rep_rel" style="width:35%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
+                            <option value="">-- Рідство --</option>
+                            <option value="Чоловік">Чоловік</option>
+                            <option value="Дружина">Дружина</option>
+                            <option value="Батько">Батько</option>
+                            <option value="Мати">Мати</option>
+                            <option value="Син">Син</option>
+                            <option value="Донька">Донька</option>
+                            <option value="Брат">Брат</option>
+                            <option value="Сестра">Сестра</option>
+                            <option value="Дід">Дід</option>
+                            <option value="Баба">Баба</option>
+                            <option value="Онук">Онук</option>
+                            <option value="Онука">Онука</option>
+                            <option value="Довірена особа">Довірена особа</option>
+                            <option value="Орендар">Орендар</option>
+                        </select>
+                        <input type="text" id="rep_l" style="width:65%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;" placeholder="Прізвище">
+                    </div>
+                    <div style="display:flex; gap:5px; margin-top:5px;">
+                        <input type="text" id="rep_f" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" placeholder="Ім'я">
+                        <input type="text" id="rep_m" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" placeholder="По-батькові">
+                    </div>
+                    <input type="text" id="rep_doc" style="margin-top:5px; padding:10px; border:1px solid #cbd5e1; border-radius:8px;" placeholder="Документ представника">
+                    <div class="photo-section" style="background:#fff; margin-top:10px;">
+                        <div class="photo-header">
+                            <label>📸 Фото документа представника:</label>
+                            <div class="no-photo-options"><label><input type="radio" name="status_rep_user" value="Не надано"> Не надано</label><label><input type="radio" name="status_rep_user" value="Не можливо зробити"> Не можливо зробити</label></div>
+                        </div>
+                        <input type="file" data-key="rep_user" accept="image/*" capture="environment" onchange="handlePhoto(this, 'rep_user')">
+                        <div id="preview_rep_user" class="img-preview"></div>
+                    </div>
+                </div>
+                <div class="photo-section">
+                    <div class="photo-header">
+                        <label>📸 Фото документа (засв. особу):</label>
+                        <div class="no-photo-options"><label><input type="radio" name="status_user" value="Не надано"> Не надано</label><label><input type="radio" name="status_user" value="Не можливо зробити"> Не можливо зробити</label></div>
+                    </div>
+                    <input type="file" data-key="user" accept="image/*" capture="environment" onchange="handlePhoto(this, 'user')">
+                    <div id="preview_user" class="img-preview"></div>
+                </div>
+            </div>
+            
+            <div id="type_ent" style="display:none; padding:15px; background:#f0fdf4; border:1px solid #34d399; border-radius:12px; margin-bottom:15px;">
+                <label style="font-weight:bold; color:#059669;">Дані Юридичної особи</label>
+                <input type="text" id="ent_name" class="required" placeholder="Назва підприємства">
+                <input type="text" id="ent_pos" class="required" placeholder="Посада">
+                <input type="text" id="ent_fio" class="required" placeholder="ПІБ представника">
+                <div class="photo-section" style="background:#fff; margin-top:10px;">
+                    <div class="photo-header">
+                        <label style="font-weight:bold;">📸 Фото документів підприємства:</label>
+                        <div class="no-photo-options"><label><input type="radio" name="status_ent_doc" value="Не надано"> Не надано</label><label><input type="radio" name="status_ent_doc" value="Не можливо зробити"> Не можливо зробити</label></div>
+                    </div>
+                    <input type="file" data-key="ent_doc" accept="image/*" onchange="handlePhoto(this, 'ent_doc')">
+                    <div id="preview_ent_doc" class="img-preview"></div>
+                </div>
+            </div>
+            
+            <div id="type_unauth" style="display:none; padding:15px; background:#fef2f2; border:1px solid #f87171; border-radius:12px; margin-bottom:15px;">
+                <label style="font-weight:bold; color:#dc2626;">Дані несанкціонованого споживача</label>
+                <input type="text" id="unauth_fio" class="required" placeholder="ПІБ особи">
+                <input type="text" id="unauth_doc" class="required" placeholder="Паспорт/ІПН">
+                <input type="text" id="unauth_area" class="required" placeholder="Площа (кв.м.)">
+                <input type="text" id="unauth_prop" class="required" placeholder="Документи на власність">
+                <div class="photo-section" style="background:#fff; margin-top:10px;">
+                    <div class="photo-header">
+                        <label style="font-weight:bold;">📸 Фото документів та власності:</label>
+                        <div class="no-photo-options"><label><input type="radio" name="status_unauth_doc" value="Не надано"> Не надано</label><label><input type="radio" name="status_unauth_doc" value="Не можливо зробити"> Не можливо зробити</label></div>
+                    </div>
+                    <input type="file" data-key="unauth_doc" accept="image/*" onchange="handlePhoto(this, 'unauth_doc')">
+                    <div id="preview_unauth_doc" class="img-preview"></div>
+                </div>
+            </div>
+            
+            <label>Назва об'єкта</label><input type="text" id="obj_desc" class="required" value="житловий будинок">
+            <label>Адреса об'єкта</label><input type="text" id="user_addr" class="required" placeholder="Адреса">
+            
+            <div class="step-nav">
+                <button type="button" class="nav-btn prev-btn" onclick="moveStep(-1)">← НАЗАД</button>
+                <button type="button" class="nav-btn next-btn" onclick="moveStep(1)">ДАЛІ →</button>
+            </div>
+        </div>
+
+        <div id="step-4" class="step">
+            <h3>Блок 4. Порушення</h3>
+            <select id="v_select" class="required" onchange="updateUIByViolation()"><option value="">-- Оберіть пункт --</option></select>
+            <textarea id="v_norm" readonly style="background:#f8fafc; height:80px;"></textarea>
+            <div id="chips_v_detail" class="chips-box"></div>
+            <textarea id="v_detail_custom" rows="2" placeholder="Суть порушення (інше)..." oninput="updateHidden('v_detail')"></textarea>
+            <input type="hidden" id="v_detail" class="required">
+            <div class="photo-section">
+                <div class="photo-header">
+                    <label style="font-weight:bold;">📸 Фото факту порушення:</label>
+                    <div class="no-photo-options"><label><input type="radio" name="status_v" value="Не надано"> Не надано</label><label><input type="radio" name="status_v" value="Не можливо зробити"> Не можливо зробити</label></div>
+                </div>
+                <input type="file" data-key="v" accept="image/*" onchange="handlePhoto(this, 'v')">
+                <div id="preview_v" class="img-preview"></div>
+            </div>
+            <input type="text" id="p3_val" class="required" placeholder="3. Показники ЗВТ">
+            <div class="photo-section">
+                <div class="photo-header">
+                    <label style="font-weight:bold;">📸 Фото показників ЗВТ:</label>
+                    <div class="no-photo-options"><label><input type="radio" name="status_p3" value="Не надано"> Не надано</label><label><input type="radio" name="status_p3" value="Не можливо зробити"> Не можливо зробити</label></div>
+                </div>
+                <input type="file" data-key="p3" accept="image/*" onchange="handlePhoto(this, 'p3')">
+                <div id="preview_p3" class="img-preview"></div>
+            </div>
+            
+            <div class="step-nav">
+                <button type="button" class="nav-btn prev-btn" onclick="moveStep(-1)">← НАЗАД</button>
+                <button type="button" class="nav-btn next-btn" onclick="moveStep(1)">ДАЛІ →</button>
+            </div>
+        </div>
+
+        <div id="step-5" class="step">
+            <h3>Блок 5. Заходи</h3>
+            <label>4. Усунення:</label>
+            <div id="chips_p4_val" class="chips-box"></div>
+            <input type="text" id="p4_val_custom" placeholder="Інше..." oninput="updateHidden('p4_val')"><input type="hidden" id="p4_val" class="required">
+            
+            <label style="margin-top:10px; display:block;">5. Необхідно:</label>
+            <div id="chips_p5_val" class="chips-box"></div>
+            <input type="text" id="p5_val_custom" placeholder="Інше..." oninput="updateHidden('p5_val')"><input type="hidden" id="p5_val" class="required">
+            
+            <div style="background:#f8fafc; padding:15px; border-radius:12px; border:1px solid #cbd5e1; margin:15px 0;">
+                <label style="font-weight:bold; color:var(--blue);">6. Газоспоживаюче обладнання (ГСО):</label>
+                <div id="gso_chips" class="chips-box">
+                    <div class="chip" onclick="selectGSO('ГСО згідно акту інвентаризації', this)">ГСО згідно акту інвентаризації</div>
+                    <div class="chip" onclick="selectGSO('ГСО згідно проекту', this)">ГСО згідно проекту</div>
+                    <div class="chip" onclick="selectGSO('custom', this)">Ввести фактичне ГСО...</div>
+                </div>
+                <input type="text" id="gso_custom" style="display:none; margin-top:5px;" placeholder="Введіть перелік приладів (напр. ПГ-4, котел)" oninput="document.getElementById('gso_val_hidden').value = this.value;">
+                <input type="hidden" id="gso_val_hidden" class="required" value="">
+                <label style="margin-top:10px; display:block;">Додаткова інформація (дод. до п.6):</label>
+                <textarea id="p6_val" rows="2">Відсутня</textarea>
+            </div>
+            
+            <label>7. Додатки:</label>
+            <div id="chips_p7_val" class="chips-box"></div>
+            <input type="text" id="p7_val_custom" placeholder="Інше..." oninput="updateHidden('p7_val')"><input type="hidden" id="p7_val" class="required">
+            
+            <div class="photo-section">
+                <div class="photo-header">
+                    <label style="font-weight:bold;">📸 Фото усунення / пломби / додатково:</label>
+                    <div class="no-photo-options"><label><input type="radio" name="status_fix" value="Не надано"> Не надано</label><label><input type="radio" name="status_fix" value="Не можливо зробити"> Не можливо зробити</label></div>
+                </div>
+                <input type="file" data-key="fix" accept="image/*" onchange="handlePhoto(this, 'fix')">
+                <div id="preview_fix" class="img-preview"></div>
+            </div>
+            
+            <div class="step-nav">
+                <button type="button" class="nav-btn prev-btn" onclick="moveStep(-1)">← НАЗАД</button>
+                <button type="button" class="nav-btn next-btn" onclick="moveStep(1)">ДАЛІ →</button>
+            </div>
+        </div>
+
+        <div id="step-6" class="step">
+            <h3>Блок 6. Комісія</h3>
+            <div class="row" style="display:flex; gap:10px;">
+                <div style="flex:1"><label>Дата комісії</label><input type="date" id="c_date" class="required"></div>
+                <div style="flex:1"><label>Час</label><input type="time" id="c_time" class="required" value="11:00"></div>
+            </div>
+            <label>Адреса комісії</label>
+            <input type="text" id="c_addr" class="required" value="м.Чернівці, вул. Винниченка 9а, 1 корпус, селекторний зал">
+            <label>Контактний телефон комісії</label>
+            <input type="text" id="c_phone" class="required" value="0372 54 32 10">
+            <label>Зауваження споживача</label>
+            <textarea id="u_comments" rows="3" placeholder="Введіть зауваження (якщо є)"></textarea>
+            
+            <div class="step-nav">
+                <button type="button" class="nav-btn prev-btn" onclick="moveStep(-1)">← НАЗАД</button>
+                <button type="button" class="nav-btn final-btn" onclick="finalProcess()">ПЕРЕГЛЯНУТИ АКТ</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="preview-container" style="display:none">
+        <div id="a4_wrapper"><div id="act_print_area"></div></div>
+        <div class="print-actions" style="padding:20px; text-align:center;">
+            <button class="nav-btn prev-btn" onclick="showTab('form')" style="width:100%; margin-bottom:10px;">РЕДАГУВАТИ ФОРМУ</button>
+            <button class="nav-btn archive-btn" id="zip-load-btn" onclick="downloadArchive()" style="background:#8b5cf6; color:white; width:100%; margin-bottom:10px;">СКАЧАТИ ZIP АРХІВ</button>
+            <button class="nav-btn" onclick="window.print()" style="background:#0ea5e9; color:white; width:100%; border:none;">🖨️ ДРУКУВАТИ АКТ</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentStep = 1;
+let repIds = [];
+let witnessIds = [];
+let db = {};
+let photos = { user: [], rep_user: [], ent_doc: [], unauth_doc: [], v: [], p3: [], fix: [], info: [] };
+let activeSelections = { v_detail: new Set(), p4_val: new Set(), p5_val: new Set(), p7_val: new Set() };
+
+const violationConfig = {
+    v1: { title: "Несанкціонований газопровід", norm: "Розд.XI гл.2 п.1 п.п.1: наявність несанкціонованого газопроводу;", detail: ["Врізка до ВОГ в розподільчий газопровід", "Врізка між першим відключаючим і ВОГ", "З'єднання у футлярі перед ВОГ", "Прихованим методом"], fix: ["Демонтовано несанкціонований газопровід", "Відключено об'єкт газопостачання", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "надати інвентарну справу на обєкт газифікації", "забезпечити доступ працівникам оператора ГРМ для додаткових обстежень"] },
+    v2: { title: "Самовільне відновлення газоспоживання", norm: "Розд.XI гл.2 п.1 п.п.2: несанкціоноване відновлення газоспоживання;", detail: ["Відсутня пломба оператора ГРМ", "Пошкоджена пломба/пломбувальний дріт оператора ГРМ", "Самовільно відкрита запірна арматура", "Наявне збільшення показів лічильника газу з моменту відключення газопостачання"], fix: ["Повторно відключено під пломбу", "Повторно відключено під видимий розрив та встановлено пломбу оператора грм", "Відключено під зварку", "Відключено в точці балансового розмежування", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для повторного відключення газопостачання"] },
+    v3: { title: "Втручання в ЗВТ та/чи пломбу", norm: "Розд.XI гл.2 п.1 п.п.3: несанкціоноване втручання в роботу ЗВТ (комерційного ВОГ, зокрема лічильника газу);", detail: ["Пошкоджена пломба оператора ГРМ", "Пошкоджена пломба заводська/повірника", "Пошкоджено пломбувальний дріт оператора ГРМ", "Пофарбований лічильник", "подряпини або сколи на склі відліковому механізму", "Отвір на відліковому механізмі", "Отвір у вихідному патрубку ліильника газу", "Прихованим методом"], fix: ["Демонтовано ЗВТ/пломбу на експертизу", "Демонтовано ЗВТ на позачергову/експертну повірку", "встановлено обмінний фонд", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для демонтажу ЗВТ"] },
+    v4: { title: "Несанкціоноване ГСО без лічильника Населення", norm: "Розд.XI гл.2 п.1 п.п.4: несанкціоноване підключення газових приладів на об'єкті споживача, який обліковується за нормами споживання;", detail: [], fix: ["Відключено несанкціоноване ГСО", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для відключення ГСО"] },
+    v5: { title: "ГСО перевищує діапазон ЛГ", norm: "Розд.XI гл.2 п.1 п.п.5: несанкціоноване підключення газових приладів, внаслідок якого перевищується діапазон обчислення вузла обліку (сумарна номінальна потужність газових приладів і пристроїв перевищує діапазон обчислення вузла обліку);", detail: ["несанкціонований котел", "несанкціонована плита газова", "несанкціонований водонагрівач"], fix: ["Відключено несанкціоноване ГСО", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для відключення ГСО"] },
+    v6: { title: "Використання газу без договору чи після розірвання", norm: "Розд.XI гл.2 п.1 п.п.6: використання природного газу споживачем за відсутності чи після розірвання договору розподілу природного газу;", detail: [], fix: ["Повторно відключено під пломбу", "Повторно відключено під видимий розрив та встановлено пломбу оператора грм", "Відключено під зварку", "Відключено в точці балансового розмежування", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для відключення газопостачання"] },
+    v7: { title: "Відмова в доступі для Контрольного показника", norm: "Розд.XI гл.2 п.2 п.п.1: відмова в доступі до об'єкта споживача, внаслідок чого представник Оператора ГРМ не здійснив контрольне зняття показань лічильника газу (ЗВТ) за їх наявності на об'єкті споживача;", detail: ["відмова у доступі для зняття показів", "споживач був попереджений письмово про дату і час контрольного зняття показів"], fix: ["не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ зняття контрольного зняття показів"] },
+    v8: { title: "Відмова в доступі для повірки ЛГ Населення", norm: "Розд.XI гл.2 п.2 п.п.2: відмова в доступі до об'єкта споживача, внаслідок чого представник Оператора ГРМ не здійснив демонтаж лічильника газу (ЗВТ), що призвело до порушення строку проведення періодичної повірки лічильника газу (ЗВТ) та/або його ремонту, або його монтажу після проведення періодичної повірки;", detail: [], fix: ["не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для монтажу вузла обліку"] },
+    v9: { title: "Площа чи зареєстровані споживачі без лічильника", norm: "Розд.XI гл.2 п.2 п.п.3: використання газу побутовим споживачем (за відсутності лічильника) у випадках, коли споживачем протягом місяця з дати настання відповідних змін не було письмово повідомлено Оператора ГРМ про зміни, що стосуються збільшення опалюваної площі та збільшення кількості осіб, зареєстрованих на об'єкті побутового споживача;", detail: [], fix: ["не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)"] },
+    v10: { title: "Пропущення повірки Юридичні особи", norm: "Розд.XI гл.2 п.2 п.п.4: пропущення строку періодичної повірки ЗВТ з вини споживача, що не є побутовим;", detail: ["Лічильник газу - власність споживача", "не запезпечення своєчасної повірки ЗВТ"], fix: ["Знято ЗВТ на повірку", "Встановлено обмінний фонд споживача", "відключено газопостачання на період повірки", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "провести повірку ЗВТ"] },
+    v11: { title: "Відмова в доступі для встановлення ЛГ після норм", norm: "Розд.XI гл.2 п.2 п.п.5: відмова в доступі до об'єкта побутового споживача, який розраховується за нормами споживання, внаслідок чого Оператор ГРМ не здійснив за власний рахунок встановлення лічильника газу побутовому споживачу.", detail: [], fix: ["не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)", "забезпечити доступ для монтажу вузла обліку"] },
+    v12: { title: "Пошкодження або Позаштатний режим ВОГ", norm: "Розд.XI гл.2 п.3 п.п.1 «не з вини споживача»: пошкодження ЗВТ (лічильника газу) або робота комерційного ВОГ чи його складових в позаштатному режимі, внаслідок чого витрата (споживання) природного газу комерційним ВОГ не обліковується або обліковується некоректно;", detail: ["Зупинка відлікового механізму, газ проходить", "шум у лічильнику", "вихід з ладу коректора обєму газу", "вихід з ладу датчика тиску коректора обєму газу", "вихід з ладу датчика температури коректора обєму газу", "відсутність імпульсів з лічильника на коректор обєму газу"], fix: ["Демонтовано ЗВТ на ремонт", "Демонтовано ЗВТ на експертизу", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)"] },
+    v13: { title: "Фіксація збоїв коректором", norm: "Розд.XI гл.2 п.3 п.п.2 «не з вини споживача»: фіксація коректором чи обчислювачем об'єму газу даних щодо збоїв в роботі комерційного ВОГ або його складових, внаслідок чого об'єм розподіленого (спожитого) природного газу за попередній період визначений некоректно;", detail: [], fix: ["Проведено донарахування необлікованого об'єму згідно вимог Кодексу ГРМ", "демонтовано ЗВТ на ремонт", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)"] },
+    v14: { title: "Неправильне конфігурування коректора", norm: "Розд.XI гл.2 п.3 п.п.3 «не з вини споживача»: виявлення помилок в конфігурації даних обчислювача об'єму газу, що були введені при його первинному програмуванні, чи в протоколі параметризації (діаметр газопроводу звужуючого пристрою, кількість імпульсів, параметрів ФХП тощо), внаслідок чого об'єм розподіленого (спожитого) природного газу за попередній період визначений некоректно;", detail: ["неправльно запрограмований коефіцієнт імпульсів", "неправильне ФХП газу", "неправильні параметри ЛГ"], fix: ["Проведено виправлення помилок конфігурації обчислювача", "не можливо усунути на момент складання акту про порушення"], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)"] },
+    v15: { title: "Перевищення діапазону обчислення вузла обліку", norm: "Розд.XI гл.2 п.3 п.п.4 «не з вини споживача»: перевищення діапазону обчислення вузла обліку тощо.", detail: [], fix: [], needs: ["З'явитися на комісію з розгляду актів про порушення (пункт 8 акту)"] }
+};
+
+const p7_options = ["Фотофіксація", "Відеофіксація", "Протокол направлення ЗВТ та/або пломби на експертизу", "Протокол направлення ЗВТ на позачергову/експертну повірку", "Акт інвентаризації", "Акт перевірки технічного стану"];
+
+function formatDateUkr(dateStr) {
+    if (!dateStr) return "";
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    const months = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+    const day = parseInt(parts[2], 10);
+    const month = months[parseInt(parts[1], 10) - 1];
+    const year = parts[0];
+    return `${day} ${month} ${year} року`;
+}
+
+function cleanText(text) {
+    if (!text) return "";
+    return String(text).replace(/\[cite.*?\]/gi, "").replace(/\[СІТЕ.*?\]/gi, "").replace(/\[cite_start\]/g, "").trim();
+}
+
+function goToStep(n) {
+    document.querySelectorAll('.step, .b-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById(`step-${n}`).classList.add('active');
+    document.getElementById(`b${n}`).classList.add('active');
+    currentStep = n;
+    window.scrollTo(0, 0);
+}
+
+function toggleConsumerType() {
+    const t = document.getElementById('consumer_type').value;
+    document.getElementById('type_pop').style.display = (t === 'pop') ? 'block' : 'none';
+    document.getElementById('type_ent').style.display = (t === 'ent') ? 'block' : 'none';
+    document.getElementById('type_unauth').style.display = (t === 'unauth') ? 'block' : 'none';
+}
+
+function selectGSO(val, el) {
+    document.querySelectorAll('#gso_chips .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    const cust = document.getElementById('gso_custom');
+    const hiddenVal = document.getElementById('gso_val_hidden');
+    
+    if (val === 'custom') {
+        cust.style.display = 'block';
+        cust.classList.add('required');
+        hiddenVal.value = cust.value;
+    } else {
+        cust.style.display = 'none';
+        cust.classList.remove('required', 'error');
+        hiddenVal.value = val;
+    }
+}
+
+function updateHidden(targetId) {
+    const chips = Array.from(activeSelections[targetId]);
+    const customText = document.getElementById(targetId + '_custom').value.trim();
+    let finalArr = [...chips];
+    
+    if (customText) finalArr.push(customText);
+    document.getElementById(targetId).value = finalArr.join(', ');
+}
+
+function moveStep(dir) {
+    if (dir === 1) {
+        const currentBlock = document.getElementById(`step-${currentStep}`);
+        let isValid = true;
+        
+        const fields = currentBlock.querySelectorAll('.required');
+        fields.forEach(f => {
+            if (f.type !== 'hidden' && f.offsetParent === null) return; 
+            
+            if (!f.value.trim()) {
+                if (f.type === 'hidden') {
+                    const customArea = document.getElementById(f.id + '_custom');
+                    if (customArea) customArea.classList.add('error');
+                } else {
+                    f.classList.add('error');
+                }
+                isValid = false;
+            } else {
+                if (f.type === 'hidden') {
+                    const customArea = document.getElementById(f.id + '_custom');
+                    if (customArea) customArea.classList.remove('error');
+                } else {
+                    f.classList.remove('error');
+                }
+            }
+        });
+
+        const photoSections = currentBlock.querySelectorAll('.photo-section');
+        photoSections.forEach(sec => {
+            if (sec.offsetParent === null) return; 
+            
+            const fileInput = sec.querySelector('input[type="file"]');
+            if (!fileInput) return;
+            
+            const key = fileInput.getAttribute('data-key');
+            const radioChecked = sec.querySelector(`input[name="status_${key}"]:checked`);
+            
+            if (key === 'rep_user') {
+                const repL = document.getElementById('rep_l').value.trim();
+                const repRel = document.getElementById('rep_rel').value.trim();
+                if (!repL && !repRel) {
+                    sec.classList.remove('error');
+                    return; 
+                }
+            }
+            
+            if (photos[key] && photos[key].length === 0 && !radioChecked) {
+                sec.classList.add('error');
+                isValid = false;
+            } else {
+                sec.classList.remove('error');
+            }
+        });
+        
+        if (!isValid) {
+            alert("Будь ласка, заповніть обов'язкові поля та додайте фото (або оберіть статус 'Не надано'/'Не можливо зробити')!");
+            return; 
+        }
+    }
+    goToStep(currentStep + dir);
+}
+
+function checkCustomPos(id) {
+    const sel = document.getElementById(`pos_${id}`);
+    const cust = document.getElementById(`pos_cust_${id}`);
+    if (sel.value === 'custom') {
+        cust.style.display = 'block';
+        cust.classList.add('required');
+    } else {
+        cust.style.display = 'none';
+        cust.classList.remove('required', 'error');
+    }
+}
+
+function addRep() {
+    const id = Date.now();
+    repIds.push(id);
+    const html = `
+    <div id="rep_${id}" style="padding:15px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; margin-bottom:10px">
+        <div style="font-weight:bold; margin-bottom:8px; font-size:14px; color:var(--blue);">Представник ГРМ
+            <button type="button" style="float:right; color:red; border:none; background:none; cursor:pointer;" onclick="removeRep(${id})">✖ Видалити</button>
+        </div>
+        <select id="pos_${id}" class="required" onchange="checkCustomPos(${id})">
+            <option value="Майстер">Майстер</option>
+            <option value="Інженер">Інженер</option>
+            <option value="Слюсар ЕГУ">Слюсар ЕГУ</option>
+            <option value="custom">Ввести вручну...</option>
+        </select>
+        <input type="text" id="pos_cust_${id}" style="display:none; margin-top:5px;" placeholder="Вкажіть посаду">
+        <input type="text" id="num_${id}" class="required" style="margin-top:5px;" placeholder="№ Посвідчення (тільки цифри)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+        <div style="display:flex; gap:8px; margin-top:8px;">
+            <input type="text" id="l_${id}" class="required" placeholder="Прізвище">
+            <input type="text" id="f_${id}" class="required" placeholder="Ім'я">
+            <input type="text" id="m_${id}" class="required" placeholder="По батькові">
+        </div>
+    </div>`;
+    document.getElementById('reps_list').insertAdjacentHTML('beforeend', html);
+}
+
+function removeRep(id) {
+    if (repIds.length <= 1) {
+        alert("В Акті має бути щонайменше 1 представник ГРМ!");
+        return;
+    }
+    document.getElementById(`rep_${id}`).remove();
+    repIds = repIds.filter(i => i !== id);
+}
+
+function addWitness() {
+    const id = Date.now();
+    witnessIds.push(id);
+    const html = `
+    <div id="wit_${id}" style="padding:15px; background:#fffbeb; border:1px solid #fcd34d; border-radius:12px; margin-bottom:10px">
+        <div style="font-weight:bold; margin-bottom:8px; font-size:14px;">Свідок 
+            <button type="button" style="float:right; color:red; border:none; background:none; cursor:pointer;" onclick="removeWitness(${id})">✖ Видалити</button>
+        </div>
+        <input type="text" id="w_pos_${id}" class="required" placeholder="Ким є (напр. Сусід, Голова ОСББ)">
+        <input type="text" id="w_doc_${id}" class="required" placeholder="Паспорт / Посвідчення">
+        <div style="display:flex; gap:8px; margin-top:8px;">
+            <input type="text" id="w_l_${id}" class="required" placeholder="Прізвище">
+            <input type="text" id="w_f_${id}" class="required" placeholder="Ім'я">
+            <input type="text" id="w_m_${id}" class="required" placeholder="По батькові">
+        </div>
+    </div>`;
+    document.getElementById('witness_list').insertAdjacentHTML('beforeend', html);
+}
+
+function removeWitness(id) {
+    document.getElementById(`wit_${id}`).remove();
+    witnessIds = witnessIds.filter(i => i !== id);
+}
+
+function updateUIByViolation() {
+    const type = document.getElementById('v_select').value;
+    const data = violationConfig[type] || { norm: "", detail: [], fix: [], needs: [] };
+    document.getElementById('v_norm').value = data.norm;
+    
+    renderChips('chips_v_detail', 'v_detail', data.detail);
+    renderChips('chips_p4_val', 'p4_val', data.fix);
+    renderChips('chips_p5_val', 'p5_val', data.needs);
+}
+
+function renderChips(contId, targetId, list) {
+    const cont = document.getElementById(contId); 
+    if(!cont) return;
+    cont.innerHTML = "";
+    activeSelections[targetId] = new Set();
+    
+    document.getElementById(targetId).value = "";
+    const customInput = document.getElementById(targetId + '_custom');
+    if(customInput) customInput.value = "";
+    
+    list.forEach(txt => {
+        const cleanTxt = txt.trim().replace(/\.$/, '');
+        if(cleanTxt.toLowerCase() === 'інше' || !cleanTxt) return;
+
+        const c = document.createElement('div');
+        c.className = 'chip';
+        c.innerText = cleanTxt;
+
+        const isMandatory = (targetId === 'p5_val') && cleanTxt.toLowerCase().includes('комісію');
+
+        if (isMandatory) {
+            c.classList.add('active', 'locked'); 
+            activeSelections[targetId].add(cleanTxt);
+            c.onclick = () => {  }; 
+        } else {
+            c.onclick = () => {
+                const s = activeSelections[targetId];
+                if(s.has(cleanTxt)){ s.delete(cleanTxt); c.classList.remove('active'); }
+                else { s.add(cleanTxt); c.classList.add('active'); }
+                updateHidden(targetId);
+            };
+        }
+        cont.appendChild(c);
+    });
+    updateHidden(targetId); 
+}
+
+function handlePhoto(input, key) {
+    if (!input.files) return;
+    Array.from(input.files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                const MAX_SIZE = 1200;
+                let w = img.width;
+                let h = img.height;
+                
+                if (w > MAX_SIZE || h > MAX_SIZE) {
+                    if (w > h) { h *= MAX_SIZE / w; w = MAX_SIZE; }
+                    else { w *= MAX_SIZE / h; h = MAX_SIZE; }
+                }
+                
+                canvas.width = w;
+                canvas.height = h;
+                ctx.drawImage(img, 0, 0, w, h);
+                const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                photos[key].push(compressedBase64);
+                renderPhotoPreviews(key);
+                
+                const sec = input.closest('.photo-section');
+                if (sec) {
+                    sec.classList.remove('error');
+                    const radios = sec.querySelectorAll(`input[name="status_${key}"]`);
+                    radios.forEach(r => r.checked = false);
+                }
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function renderPhotoPreviews(key) {
+    const cont = document.getElementById(`preview_${key}`);
+    if (!cont) return;
+    cont.innerHTML = "";
+    photos[key].forEach((src, idx) => {
+        const img = document.createElement('img');
+        img.src = src;
+        img.title = "Натисніть щоб видалити";
+        img.onclick = () => { photos[key].splice(idx, 1); renderPhotoPreviews(key); };
+        cont.appendChild(img);
+    });
+}
+
+function renderA4() {
+    try {
+        const v = (id) => {
+            const el = document.getElementById(id);
+            return el ? cleanText(el.value) : "";
+        };
+
+        const isCompact = (repIds.length + witnessIds.length) >= 3;
+        const rowMb = isCompact ? "2px" : "4px";
+
+        let repsHtml = ""; 
+        let repsSignsHtml = "";
+        repIds.forEach(id => {
+            const ln = v('l_'+id); const fn = v('f_'+id); const mn = v('m_'+id);
+            const init = `${ln} ${fn.charAt(0) || ''}.${mn.charAt(0) || ''}.`;
+            let posVal = v('pos_'+id);
+            if (posVal === 'custom') posVal = v('pos_cust_'+id);
+
+            repsHtml += `${ln} ${fn} ${mn}, ${posVal}, посв. №${v('num_'+id)}; `;
+            repsSignsHtml += `
+            <div class="s-row" style="margin-bottom: ${rowMb};">
+                <div class="sign-box" style="width: 20%;"><div class="s-line ghost"></div><div class="f-sub ghost">(підпис)</div></div>
+                <div class="sign-box" style="width: 78%;"><div class="s-line">${init}</div><div class="f-sub">(ініціали, прізвище)</div></div>
+            </div>`;
+        });
+
+        let witSignsHtml = "";
+        if (witnessIds.length === 0) {
+            witSignsHtml = `
+            <div class="s-row" style="margin-bottom: ${rowMb};">
+                <div class="sign-box" style="width: 20%;"><div class="s-line ghost"></div><div class="f-sub ghost">(підпис)</div></div>
+                <div class="sign-box" style="width: 40%;"><div class="s-line ghost"></div><div class="f-sub ghost">(посада, документ)</div></div>
+                <div class="sign-box" style="width: 38%;"><div class="s-line ghost"></div><div class="f-sub ghost">(ініціали, прізвище)</div></div>
+            </div>`;
+        } else {
+            witnessIds.forEach(id => {
+                const ln = v('w_l_'+id); const fn = v('w_f_'+id);
+                const init = `${ln} ${fn.charAt(0) || ''}.`;
+                const pos = v('w_pos_'+id);
+                const doc = v('w_doc_'+id);
+                const posDocText = (pos || doc) ? `${pos}${pos && doc ? ', ' : ''}${doc}` : "";
+                
+                witSignsHtml += `
+                <div class="s-row" style="margin-bottom: ${rowMb};">
+                    <div class="sign-box" style="width: 20%;"><div class="s-line ghost"></div><div class="f-sub ghost">(підпис)</div></div>
+                    <div class="sign-box" style="width: 40%;">
+                        <div class="s-line" style="font-size: 8pt; font-weight: normal;">${posDocText}</div>
+                        <div class="f-sub">(посада, документ)</div>
+                    </div>
+                    <div class="sign-box" style="width: 38%;"><div class="s-line">${init}</div><div class="f-sub">(ініціали, прізвище)</div></div>
+                </div>`;
+            });
+        }
+
+        let consumerText = "";
+        let signName = "";
+        const cType = v('consumer_type');
+
+        if (cType === 'pop') {
+            const accText = v('user_acc') ? ` (Особовий рахунок: ${v('user_acc')})` : "";
+            consumerText = v('user_fio') + accText;
+            signName = v('user_fio');
+            
+            const repL = v('rep_l'); const repF = v('rep_f'); const repM = v('rep_m');
+            if (repL) {
+                const relText = v('rep_rel') ? v('rep_rel') : 'Представник';
+                let repInfo = `${relText} - ${repL} ${repF} ${repM}`;
+                if (v('rep_doc')) repInfo += `, док: ${v('rep_doc')}`;
+                consumerText += ` (в особі представника: ${repInfo})`;
+                signName = `${repL} ${repF.charAt(0) ? repF.charAt(0) + '.' : ''}${repM.charAt(0) ? repM.charAt(0) + '.' : ''}`;
+            }
+        } 
+        else if (cType === 'ent') {
+            consumerText = `${v('ent_name')} (в особі: ${v('ent_pos')} - ${v('ent_fio')})`;
+            signName = v('ent_fio');
+        } 
+        else if (cType === 'unauth') {
+            consumerText = `Несанкціонований споживач: ${v('unauth_fio')} (Паспорт/ІПН: ${v('unauth_doc')})`;
+            signName = v('unauth_fio');
+        }
+
+        let gsoText = v('gso_val_hidden');
+        let p6Extra = v('p6_val');
+        let clause6Arr = [];
+        
+        if (gsoText) clause6Arr.push(`ГСО: ${gsoText}`);
+        if (cType === 'unauth') {
+            let unArea = v('unauth_area');
+            let unProp = v('unauth_prop');
+            if (unArea) clause6Arr.push(`Опалювальна площа: ${unArea} кв.м.`);
+            if (unProp) clause6Arr.push(`Док. на приміщення: ${unProp}`);
+        }
+        if (p6Extra && p6Extra.toLowerCase() !== 'відсутня') {
+            clause6Arr.push(p6Extra);
+        }
+        let finalClause6Text = clause6Arr.length > 0 ? clause6Arr.join('; ') : 'Відсутня';
+
+        const printArea = document.getElementById('act_print_area');
+        if (!printArea) throw new Error("Контейнер act_print_area не знайдено!");
+
+        printArea.innerHTML = `
+        <div class="a4-page">
+            <div class="a4-header">
+                <div class="f-center">${v('oper_name')}</div>
+                <div style="display:flex; justify-content:space-between; margin-top:5px;">
+                    <div style="text-align:center; min-width:150px;">
+                        <span style="font-weight: bold;">${v('act_city')}</span>
+                    </div>
+                    <div style="text-align:center;">
+                        <span style="font-weight: bold;">${formatDateUkr(v('act_date'))}</span><br>
+                        <span style="font-size: 10pt;">о ${v('act_time')} год.</span>
+                    </div>
+                </div>
+                <h3 style="text-align:center; margin:8px 0;">АКТ<br>про порушення № <span class="line">${v('act_num')}</span></h3>
+            </div>
+
+            <div class="a4-dynamic-items">
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">1.</div>
+                    <div style="text-align: justify; width: 100%;">
+                        <div>Цей Акт складений <span class="line">${repsHtml}</span></div>
+                        <div style="margin-top:2px;">за участю споживача (його представника) <span class="line">${consumerText}</span>.</div>
+                    </div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">2.</div>
+                    <div style="text-align: justify; width: 100%;">
+                        <div>На дату складання цього Акта на об’єкті <span class="line">${v('obj_desc')}</span></div>
+                        <div style="margin-top:2px;">за адресою: <span class="line">${v('user_addr')}</span></div>
+                        <div style="margin-top:2px;"><b>встановлено порушення Кодексу газорозподільних систем:</b> <span class="line">${v('v_norm')}</span></div>
+                        <div style="margin-top:2px; font-style: italic;">Суть порушення: <span class="line" style="font-weight: normal;">${v('v_detail')}</span>.</div>
+                    </div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">3.</div>
+                    <div style="text-align: justify; width: 100%;">Показання лічильника (ЗВТ) на дату складання Акта: <span class="line">${v('p3_val')}</span>.</div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">4.</div>
+                    <div style="text-align: justify; width: 100%;">Відмітка про усунення порушення на дату складання Акта: <span class="line">${v('p4_val')}</span>.</div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">5.</div>
+                    <div style="text-align: justify; width: 100%;">За виявленими порушеннями споживачу необхідно: <span class="line">${v('p5_val')}</span>.</div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">6.</div>
+                    <div style="text-align: justify; width: 100%;">Інша необхідна інформація та вимоги: <span class="line">${finalClause6Text}</span>.</div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">7.</div>
+                    <div style="text-align: justify; width: 100%;">До Акта про порушення додається: <span class="line">${v('p7_val')}</span>.</div>
+                </div>
+                
+                <div class="dyn-item" style="display: flex;">
+                    <div style="margin-right: 5px; white-space: nowrap;">8.</div>
+                    <div style="text-align: justify; width: 100%;">
+                        Комісія Оператора ГРМ з розгляду цього Акта буде проводити засідання <b>${formatDateUkr(v('c_date'))}</b> о <b>${v('c_time')}</b> за адресою: <b>${v('c_addr')}</b> контактний тел.: <b>${v('c_phone')}</b>.
+                        <div style="margin-top:2px;">На засідання комісії запрошується споживач або уповноважена ним особа. У разі неявки на засідання комісії цей Акт розглядається без участі споживача або уповноваженої особи.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="a4-footer">
+                <div style="text-align: center; font-weight: bold; margin-bottom: 5px;">Акт про порушення склали:</div>
+                
+                <div style="display: flex; margin-bottom: 2px;">
+                    <div style="width: 35%; font-weight: bold;">Представники Оператора ГРМ:</div>
+                    <div style="width: 65%; display: flex; flex-direction: column;">
+                        ${repsSignsHtml}
+                    </div>
+                </div>
+
+                <div style="display: flex; margin-bottom: 2px;">
+                    <div style="width: 35%; font-weight: bold;">З Актом про порушення ознайомлений<br>споживач (його представник):</div>
+                    <div style="width: 65%; display: flex; flex-direction: column;">
+                        <div class="s-row" style="margin-bottom: ${rowMb};">
+                            <div class="sign-box" style="width: 20%;"><div class="s-line ghost"></div><div class="f-sub ghost">(підпис)</div></div>
+                            <div class="sign-box" style="width: 78%;"><div class="s-line">${signName}</div><div class="f-sub">(ініціали, прізвище)</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; margin-bottom: 2px;">
+                    <div style="width: 35%; font-weight: bold;">З Актом про порушення ознайомлені:</div>
+                    <div style="width: 65%; display: flex; flex-direction: column;">
+                        ${witSignsHtml}
+                    </div>
+                </div>
+
+                <div style="margin: 2px 0; line-height: 1.1; font-size: 8pt;"><i>Примітка. У разі відмови споживача або його представника, в присутності якого було складено Акт про порушення, від підпису цього Акта в місці підпису споживача зазначається: "Від підпису відмовився".</i></div>
+                
+                <div style="margin-top: 4px;">
+                    <div style="margin-bottom: 0px;">Зауваження споживача (його представника) до цього Акта про порушення: <span style="font-style: italic;">${v('u_comments')}</span></div>
+                    <div style="border-bottom: 1px solid black; height: 16px; margin-top: 0px;"></div>
+                    <div style="border-bottom: 1px solid black; height: 16px; margin-top: 2px;"></div>
+                </div>
+            </div>
+        </div>`;
+
+        setTimeout(() => {
+            const page = printArea.querySelector('.a4-page');
+            const header = printArea.querySelector('.a4-header');
+            const footer = printArea.querySelector('.a4-footer');
+            const items = printArea.querySelectorAll('.dyn-item');
+
+            if (page && header && footer && items.length > 0) {
+                const pageHeight = page.clientHeight; 
+                const paddingTop = parseFloat(window.getComputedStyle(page).paddingTop) || 0;
+                const paddingBottom = parseFloat(window.getComputedStyle(page).paddingBottom) || 0;
+                const usableHeight = pageHeight - paddingTop - paddingBottom;
+                const headerHeight = header.offsetHeight;
+                const footerHeight = footer.offsetHeight;
+
+                let itemsTotalHeight = 0;
+                items.forEach(el => {
+                    el.style.marginBottom = '0px'; 
+                    itemsTotalHeight += el.offsetHeight;
+                });
+
+                const freeSpace = usableHeight - headerHeight - footerHeight - itemsTotalHeight - 10; 
+
+                if (freeSpace > 0) {
+                    let gap = Math.floor(freeSpace / items.length);
+                    gap = Math.min(gap, 12);
+                    items.forEach(el => { el.style.marginBottom = gap + 'px'; });
+                } else {
+                    items.forEach(el => el.style.marginBottom = '2px');
+                }
+            }
+        }, 10); 
+
+    } catch (err) {
+        console.error("Помилка при створенні перегляду:", err);
+        alert("Помилка при формуванні перегляду: " + err.message);
+    }
+}
+
+function generateTXTData() {
+    const v = (id) => { const el = document.getElementById(id); return el ? cleanText(el.value) : ""; };
+    const cType = v('consumer_type');
+    
+    let t = `====================================================\n`;
+    t += `ДАНІ АКТУ ПРО ПОРУШЕННЯ № ${v('act_num') || 'БЕЗ НОМЕРА'}\n`;
+    t += `====================================================\n\n`;
+    
+    t += `--- 1. ЗАГАЛЬНА ІНФОРМАЦІЯ ---\n`;
+    t += `Оператор ГРМ: ${v('oper_name')}\n`;
+    t += `Місце складання: ${v('act_city')}\n`;
+    t += `Дата і час складання: ${v('act_date')} о ${v('act_time')}\n\n`;
+    
+    t += `--- 2. ПРЕДСТАВНИКИ ГРМ ---\n`;
+    repIds.forEach((id, i) => {
+        let posVal = v('pos_'+id) === 'custom' ? v('pos_cust_'+id) : v('pos_'+id);
+        t += `${i+1}. ПІБ: ${v('l_'+id)} ${v('f_'+id)} ${v('m_'+id)} | Посада: ${posVal} | Посв: №${v('num_'+id)}\n`;
+    });
+    t += `\n`;
+    
+    t += `--- 3. СВІДКИ (НЕЗАЦІКАВЛЕНІ ОСОБИ) ---\n`;
+    if (witnessIds.length === 0) t += `Відсутні\n`;
+    witnessIds.forEach((id, i) => {
+        t += `${i+1}. ПІБ: ${v('w_l_'+id)} ${v('w_f_'+id)} ${v('w_m_'+id)} | Статус: ${v('w_pos_'+id)} | Док: ${v('w_doc_'+id)}\n`;
+    });
+    t += `\n`;
+
+    t += `--- 4. ДАНІ СПОЖИВАЧА ТА ОБ'ЄКТА ---\n`;
+    
+    if (cType === 'pop') {
+        t += `Тип: Населення (за договором)\n`;
+        t += `Особовий рахунок: ${v('user_acc')}\n`;
+        t += `Власник: ${v('user_fio')}\n`;
+        if (v('rep_l') || v('rep_rel')) {
+            t += `Представник: ${v('rep_rel')} - ${v('rep_l')} ${v('rep_f')} ${v('rep_m')} (Док: ${v('rep_doc')})\n`;
+        }
+    } else if (cType === 'ent') {
+        t += `Тип: Юридична особа / Підприємство\n`;
+        t += `Назва: ${v('ent_name')}\n`;
+        t += `Представник: ${v('ent_pos')} - ${v('ent_fio')}\n`;
+    } else if (cType === 'unauth') {
+        t += `Тип: Несанкціонований споживач\n`;
+        t += `ПІБ: ${v('unauth_fio')}\n`;
+        t += `Паспорт/ІПН: ${v('unauth_doc')}\n`;
+        t += `Площа об'єкту: ${v('unauth_area')} кв.м.\n`;
+        t += `Док. на власність: ${v('unauth_prop')}\n`;
+    }
+    t += `Назва об'єкта: ${v('obj_desc')}\n`;
+    t += `Адреса об'єкта: ${v('user_addr')}\n\n`;
+
+    t += `--- 5. ПОРУШЕННЯ ТА ЗАХОДИ ---\n`;
+    t += `Тип порушення: ${v('v_norm')}\n`;
+    t += `Суть порушення: ${v('v_detail')}\n`;
+    t += `Дані ЗВТ (Лічильника): ${v('p3_val')}\n`;
+    t += `Відмітка про усунення: ${v('p4_val')}\n`;
+    t += `Необхідно зробити: ${v('p5_val')}\n`;
+    t += `Фактичне ГСО: ${v('gso_val_hidden') || 'Не вказано'}\n`;
+    t += `Інша інформація (п.6): ${v('p6_val')}\n`;
+    t += `Додатки (п.7): ${v('p7_val')}\n\n`;
+
+    t += `--- 6. КОМІСІЯ ТА ЗАУВАЖЕННЯ ---\n`;
+    t += `Дата та час комісії: ${v('c_date')} о ${v('c_time')}\n`;
+    t += `Адреса комісії: ${v('c_addr')}\n`;
+    t += `Контакт комісії: ${v('c_phone')}\n`;
+    t += `Зауваження споживача: ${v('u_comments')}\n\n`;
+
+    t += `--- 7. СТАТУС ФОТОФІКСАЦІЇ ---\n`;
+    const folderMap = { 
+        user: "Паспорт_споживача", 
+        rep_user: "Паспорт_представника", 
+        ent_doc: "Документи_Підприємства", 
+        unauth_doc: "Документи_Несанкц_Особи", 
+        v: "Порушення", 
+        p3: "Лічильник", 
+        fix: "Усунення" 
+    };
+    
+    const getPhotoStatus = (key, label) => {
+        if (photos[key] && photos[key].length > 0) {
+            let files = photos[key].map((_, i) => `${folderMap[key]}_${i+1}.jpg`).join(', ');
+            return `${label}: Додано файли (${files})`;
+        } else {
+            let radio = document.querySelector(`input[name="status_${key}"]:checked`);
+            return `${label}: ${radio ? radio.value : "Не вказано"}`;
+        }
+    };
+
+    if (cType === 'pop') {
+        t += getPhotoStatus('user', 'Фото документа (засвідчує особу)') + '\n';
+        if (v('rep_l') || v('rep_rel')) {
+            t += getPhotoStatus('rep_user', 'Фото документа представника') + '\n';
+        }
+    } else if (cType === 'ent') {
+        t += getPhotoStatus('ent_doc', 'Фото документів підприємства') + '\n';
+    } else if (cType === 'unauth') {
+        t += getPhotoStatus('unauth_doc', 'Фото документів несанкц. особи') + '\n';
+    }
+    
+    t += getPhotoStatus('v', 'Фото факту порушення') + '\n';
+    t += getPhotoStatus('p3', 'Фото показників ЗВТ') + '\n';
+    t += getPhotoStatus('fix', 'Фото усунення/пломби') + '\n';
+
+    return t;
+}
+
+async function downloadArchive() {
+    const btn = document.getElementById('zip-load-btn');
+    btn.innerText = "ГЕНЕРУЄТЬСЯ PDF ТА АРХІВ..."; 
+    btn.disabled = true;
+    window.scrollTo(0,0);
+
+    try {
+        const element = document.querySelector('#act_print_area .a4-page');
+        if (!element) throw new Error("Не вдалося знайти документ для створення PDF.");
+
+        const zip = new JSZip();
+        const actNumRaw = document.getElementById('act_num') ? document.getElementById('act_num').value : "Без_номеру";
+        const actNum = cleanText(actNumRaw).replace(/\//g, '_') || "000";
+        
+        const opt = {
+            margin: 0,
+            filename: `Акт_№${actNum}.pdf`,
+            image: { type: 'jpeg', quality: 0.9 }, 
+            html2canvas: { scale: 1.5, useCORS: true, scrollY: 0 }, 
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['avoid-all'] } 
+        };
+
+        const pdfBlob = await html2pdf().set(opt).from(element).output('blob');
+        zip.file(`Акт_№${actNum}.pdf`, pdfBlob);
+
+        const txtData = generateTXTData();
+        zip.file(`Дані_Акту_№${actNum}.txt`, txtData);
+
+        const folderMap = { 
+            user: "Паспорт_споживача", 
+            rep_user: "Паспорт_представника", 
+            ent_doc: "Документи_Підприємства",
+            unauth_doc: "Документи_Несанкц_Особи",
+            v: "Порушення", 
+            p3: "Лічильник", 
+            fix: "Усунення", 
+            info: "Додатково" 
+        };
+        
+        for (let key in photos) {
+            photos[key].forEach((base64, i) => {
+                const baseData = base64.split(',')[1];
+                if (baseData) {
+                    zip.file(`${folderMap[key]}_${i+1}.jpg`, baseData, {base64: true});
+                }
+            });
+        }
+
+        const archiveBlob = await zip.generateAsync({type:"blob"});
+        saveAs(archiveBlob, `Акт_Архів_${actNum}.zip`);
+        
+    } catch (e) { 
+        console.error("Помилка генерації ZIP:", e);
+        alert("Помилка створення: " + e.message); 
+    } finally { 
+        btn.innerText = "СКАЧАТИ ZIP АРХІВ"; 
+        btn.disabled = false; 
+    }
+}
+
+function importUsers(input) {
+    if (!input.files || input.files.length === 0) return;
+    
+    const statusDiv = document.getElementById('db-status');
+    if (statusDiv) {
+        statusDiv.innerText = "⏳ Зачекайте, база завантажується і обробляється...";
+        statusDiv.style.color = "#d97706"; 
+    }
+    
+    setTimeout(() => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const wb = XLSX.read(e.target.result, {type:'binary'});
+                XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]).forEach(u => db[String(u['ОР'])] = u);
+                
+                if (statusDiv) {
+                    statusDiv.innerText = "✅ Базу успішно завантажено!";
+                    statusDiv.style.color = "#059669"; 
+                }
+            } catch (err) {
+                if (statusDiv) {
+                    statusDiv.innerText = "❌ Помилка завантаження файлу!";
+                    statusDiv.style.color = "#dc2626"; 
+                }
+                alert("Помилка обробки Excel файлу: " + err.message);
+            }
+        };
+        reader.readAsBinaryString(input.files[0]);
+    }, 50);
+}
+
+function searchUser(acc) {
+    if(db[acc]) {
+        const f = document.getElementById('user_fio');
+        const a = document.getElementById('user_addr');
+        if(f) { f.value = db[acc]['ПІБ'] || ""; f.classList.remove('error'); }
+        if(a) { a.value = db[acc]['Адреса'] || ""; a.classList.remove('error'); }
+    }
+}
+
+function showTab(t) {
+    document.getElementById('form-container').style.display = (t==='form') ? 'block' : 'none';
+    document.getElementById('preview-container').style.display = (t==='preview') ? 'block' : 'none';
+    if(t==='preview') renderA4();
+}
+
+function finalProcess() { showTab('preview'); }
+
+function initApp() {
+    const dateInput = document.getElementById('act_date');
+    if (dateInput && !dateInput.value) {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        dateInput.value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    if (repIds.length === 0) addRep(); 
+
+    const vSelect = document.getElementById('v_select');
+    if (vSelect && vSelect.options.length <= 1) {
+        for (const key in violationConfig) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.text = violationConfig[key].title;
+            vSelect.appendChild(opt);
+        }
+    }
+    
+    renderChips('chips_p7_val', 'p7_val', p7_options);
+}
+
+setTimeout(initApp, 100);
+</script>
+</body>
+</html>
